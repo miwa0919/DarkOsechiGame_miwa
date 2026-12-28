@@ -183,13 +183,21 @@ namespace DarkOsechi.UI
                 int id = h.PanelId;
                 bool selected = group.Exists(p => p.PanelId == _selectedPanel);
                 var shape = food.Shape.Rotated(selected ? _rotation : 0);
-                float height = 40 + shape.Height * 14;
+                float height = Mathf.Max(92, 40 + shape.Height * 14);
 
                 var card = Box(_handContent, 0, y, 240, height, selected ? new Color(0.55f, 0.45f, 0.1f) : ButtonColor);
                 Clickable(card, () => { _selectedPanel = selected ? -1 : id; MarkDirty(); });
-                Label(card, $"{food.Name} ×{group.Count}（{food.Shape.Area}マス）", 8, 6, 224, 24, 15);
+                // Assets/Resources/Cards/food_番号.png を表示
+                var picture = Resources.Load<Texture2D>($"Cards/food_{h.FoodId}");
+                if (picture != null)
+                {
+                    var image = Node("Picture", card, 6, 6, 80, 80).gameObject.AddComponent<RawImage>();
+                    image.texture = picture;
+                    image.raycastTarget = false;
+                }
+                Label(card, $"{food.Name} ×{group.Count}", 92, 6, 144, 24, 14);
                 foreach (var c in shape.Cells)
-                    Box(card, 8 + c.X * 14, 32 + c.Y * 14, 13, 13, FoodColor(h.FoodId)).GetComponent<Image>().raycastTarget = false;
+                    Box(card, 92 + c.X * 14, 32 + c.Y * 14, 13, 13, FoodColor(h.FoodId)).GetComponent<Image>().raycastTarget = false;
                 y += height + 6;
             }
             _handContent.sizeDelta = new Vector2(240, y);
