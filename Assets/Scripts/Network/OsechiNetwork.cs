@@ -81,6 +81,8 @@ namespace DarkOsechi.Network
         private static void ResetStatics() => Instance = null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        
+        //無効化のためにコメントアウト
         private static void Bootstrap()
         {
             if (Instance != null) return;
@@ -102,8 +104,8 @@ namespace DarkOsechi.Network
             self.Net = nm;
             self.Transport = transport;
 
-            go.AddComponent<DebugUI.LobbyDebugUI>();
-            go.AddComponent<DebugUI.GameDebugUI>();
+            //go.AddComponent<DebugUI.LobbyDebugUI>();
+            //go.AddComponent<DebugUI.GameDebugUI>();
 
             DontDestroyOnLoad(go);
             go.SetActive(true);

@@ -30,9 +30,29 @@ namespace DarkOsechi.UI
         [SerializeField] private Button _startGameButton;
         [SerializeField] private Button _leaveButton;
 
+        [Header("Connection Mode")]
+        [SerializeField] private Button _relayModeButton;
+        [SerializeField] private Button _directModeButton;
+        [SerializeField] private GameObject _relayFields;
+        [SerializeField] private GameObject _directFields;
+        [SerializeField] private TMP_InputField _addressInput;
+        [SerializeField] private TMP_InputField _portInput;
+        [SerializeField] private TMP_Text _modeNoteText;
+
+        [Header("Lobby Room Extra")]
+        [SerializeField] private Button _copyCodeButton;
+        [SerializeField] private TMP_Text _startReasonText;
+        [SerializeField] private TMP_Text _noticeText;
+
         [Header("Error")]
         [SerializeField] private TMP_Text _errorText;
 
+        [Header("Test")]
+        [Tooltip("テスト用：人数が足りなくても開始できる（完成版ではオフにする）")]
+        [SerializeField] private bool _allowUnderMinPlayers;
+
+        private bool _useDirect;
+        private ushort _hostPort = OsechiNetwork.DefaultPort;
         private bool _isLobbyOpen;
         private bool _busy;
         private string _localError = "";
@@ -42,6 +62,9 @@ namespace DarkOsechi.UI
 
         private void Awake()
         {
+            _useDirect = !RelaySessionConnector.IsAvailable;
+            if (_addressInput != null) _addressInput.text = "127.0.0.1";
+            if (_portInput != null) _portInput.text = OsechiNetwork.DefaultPort.ToString();
             ShowTitle();
             BindEvents();
         }
@@ -98,6 +121,10 @@ namespace DarkOsechi.UI
 
         private void BindEvents()
         {
+            if (_relayModeButton != null) _relayModeButton.onClick.AddListener(() => _useDirect = false);
+            if (_directModeButton != null) _directModeButton.onClick.AddListener(() => _useDirect = true);
+            if (_copyCodeButton != null)
+                _copyCodeButton.onClick.AddListener(() => GUIUtility.systemCopyBuffer = Net?.Client.Lobby?.JoinCode ?? "");
             if (_hostButton != null) _hostButton.onClick.AddListener(Host);
             if (_joinButton != null) _joinButton.onClick.AddListener(Join);
             if (_cancelButton != null) _cancelButton.onClick.AddListener(() => Net?.Stop());
@@ -126,15 +153,16 @@ namespace DarkOsechi.UI
             _localError = "";
             SyncName();
 
-            if (RelaySessionConnector.IsAvailable)
+            if (!_useDirect)
             {
                 _busy = true;
                 try { await Net.StartHostRelayAsync(); }
                 finally { _busy = false; }
             }
-            else
+            else if (TryGetPort(out var port))
             {
-                Net.StartHostDirect(OsechiNetwork.DefaultPort);
+                _hostPort = port;
+                Net.StartHostDirect(port);
             }
         }
 
@@ -144,17 +172,27 @@ namespace DarkOsechi.UI
             _localError = "";
             SyncName();
 
-            string code = _joinCodeInput != null ? _joinCodeInput.text.Trim() : "";
-            if (RelaySessionConnector.IsAvailable)
+            if (!_useDirect)
             {
+                string code = _joinCodeInput != null ? _joinCodeInput.text.Trim() : "";
                 _busy = true;
                 try { await Net.JoinRelayAsync(code); }
                 finally { _busy = false; }
             }
-            else
+            else if (TryGetPort(out var port))
             {
-                Net.StartClientDirect("127.0.0.1", OsechiNetwork.DefaultPort);
+                string address = _addressInput != null ? _addressInput.text : "127.0.0.1";
+                Net.StartClientDirect(address, port);
             }
+        }
+
+        private bool TryGetPort(out ushort port)
+        {
+            port = OsechiNetwork.DefaultPort;
+            if (_portInput == null) return true;
+            if (ushort.TryParse(_portInput.text, out port) && port > 0) return true;
+            _localError = "ポート番号が正しくありません";
+            return false;
         }
 
         private void SyncName()
@@ -165,6 +203,8 @@ namespace DarkOsechi.UI
 
         private void Refresh()
         {
+            if (Net == null) return;
+
             var status = Net.Status;
             bool offline = status == ConnectionStatus.Offline;
             bool connecting = status == ConnectionStatus.Connecting;
@@ -176,6 +216,14 @@ namespace DarkOsechi.UI
 
             if (_hostButton != null) _hostButton.interactable = !_busy;
             if (_joinButton != null) _joinButton.interactable = !_busy;
+
+            // 選択中の方式のボタンは押せない状態にして見分ける
+            if (_relayModeButton != null) _relayModeButton.interactable = _useDirect && !_busy && RelaySessionConnector.IsAvailable;
+            if (_directModeButton != null) _directModeButton.interactable = !_useDirect && !_busy;
+            if (_relayFields != null) _relayFields.SetActive(!_useDirect);
+            if (_directFields != null) _directFields.SetActive(_useDirect);
+            if (_modeNoteText != null) _modeNoteText.text = RelaySessionConnector.UnavailableReason;
+            if (_noticeText != null) _noticeText.text = string.Join("\n", Net.Client.Notices);
 
             if (inLobby) RefreshRoom();
 
@@ -206,16 +254,31 @@ namespace DarkOsechi.UI
                     lines.Add($"参加者 {lobby.Players.Count}/{lobby.MaxPlayers}");
                     foreach (var p in lobby.Players)
                         lines.Add($"・{p.Name}{(p.IsHost ? "（ホスト）" : "")}");
+                    if (lobby.GameInProgress) lines.Add("ゲーム進行中");
+                    if (isHost && !Net.UsingRelay)
+                        lines.Add($"直接接続でホスト中（ポート {_hostPort}）。参加する人はこのPCのIPを入力してください。");
                     _lobbyInfoText.text = string.Join("\n", lines);
                 }
             }
+
+            if (_copyCodeButton != null)
+                _copyCodeButton.gameObject.SetActive(!string.IsNullOrEmpty(lobby?.JoinCode));
+
+            string reason = isHost ? "" : "ホストの開始を待っています…";
 
             if (_startGameButton != null)
             {
                 _startGameButton.gameObject.SetActive(isHost && Net.Host != null);
                 if (isHost && Net.Host != null)
-                    _startGameButton.interactable = Net.Host.CanStart(out _);
+                {
+                    Net.AllowUnderMinPlayers = _allowUnderMinPlayers;
+                    Net.Host.AllowUnderMinPlayers = _allowUnderMinPlayers;
+                    _startGameButton.interactable = Net.Host.CanStart(out var why);
+                    reason = why ?? "";
+                }
             }
+
+            if (_startReasonText != null) _startReasonText.text = reason;
         }
 
         private static void SetPanelActive(CanvasGroup panel, bool active)
