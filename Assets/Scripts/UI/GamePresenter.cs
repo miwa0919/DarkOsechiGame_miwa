@@ -16,6 +16,7 @@ namespace DarkOsechi.UI
     public sealed class GamePresenter : MonoBehaviour
     {
         [SerializeField] private TMP_FontAsset _font;
+        [SerializeField] private Material _textMaterial;
 
         private static readonly Color PanelColor = new Color(0.16f, 0.08f, 0.08f, 0.95f);
         private static readonly Color EmptyColor = new Color(0.08f, 0.06f, 0.06f);
@@ -295,6 +296,7 @@ namespace DarkOsechi.UI
         {
             var t = Node("Label", parent, x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
             if (_font != null) t.font = _font;
+            if (_textMaterial != null) t.fontSharedMaterial = _textMaterial;
             t.text = text;
             t.fontSize = size;
             t.color = Color.white;
