@@ -167,17 +167,27 @@ namespace DarkOsechi.UI
             scroll.scrollSensitivity = 30;
 
             float y = 0;
-            foreach (var h in view.Hand)
+            // 同じ食材をまとめる（食材ID順）。選ぶと、そのうちの1枚が使われる
+            var groups = new SortedDictionary<int, List<PlayerView.HandPanel>>();
+            foreach (var panelInHand in view.Hand)
             {
+                if (!groups.TryGetValue(panelInHand.FoodId, out var list))
+                    groups[panelInHand.FoodId] = list = new List<PlayerView.HandPanel>();
+                list.Add(panelInHand);
+            }
+
+            foreach (var group in groups.Values)
+            {
+                var h = group[0];
                 var food = Catalog.GetFood(h.FoodId);
                 int id = h.PanelId;
-                bool selected = id == _selectedPanel;
+                bool selected = group.Exists(p => p.PanelId == _selectedPanel);
                 var shape = food.Shape.Rotated(selected ? _rotation : 0);
                 float height = 40 + shape.Height * 14;
 
                 var card = Box(_handContent, 0, y, 240, height, selected ? new Color(0.55f, 0.45f, 0.1f) : ButtonColor);
                 Clickable(card, () => { _selectedPanel = selected ? -1 : id; MarkDirty(); });
-                Label(card, $"{food.Name}（{food.Shape.Area}マス）", 8, 6, 224, 24, 15);
+                Label(card, $"{food.Name} ×{group.Count}（{food.Shape.Area}マス）", 8, 6, 224, 24, 15);
                 foreach (var c in shape.Cells)
                     Box(card, 8 + c.X * 14, 32 + c.Y * 14, 13, 13, FoodColor(h.FoodId)).GetComponent<Image>().raycastTarget = false;
                 y += height + 6;
